@@ -438,29 +438,18 @@ unsigned get_number_slots()
 	if (mGvmqPlatform)
 		return 2;
 
-	struct dirent *de = NULL;
-	DIR *dir_bootdev = NULL;
+	char boot_partition[PATH_MAX] = {0};
+	struct stat st;
 	unsigned slot_count = 0;
-	dir_bootdev = opendir(BOOTDEV_DIR);
-	if (!dir_bootdev) {
-		ALOGE("%s: Failed to open bootdev dir (%s)",
-				__func__,
-				strerror(errno));
-		goto error;
-	}
-	while ((de = readdir(dir_bootdev))) {
-		if (de->d_name[0] == '.')
-			continue;
-		if (!strncmp(de->d_name, BOOT_IMG_PTN_NAME,
-					strlen(BOOT_IMG_PTN_NAME)))
+
+	for (unsigned i = 0; slot_suffix_arr[i] != NULL; i++) {
+		snprintf(boot_partition, sizeof(boot_partition), "%s/%s%s",
+				BOOTDEV_DIR, BOOT_IMG_PTN_NAME, slot_suffix_arr[i]);
+		if (!stat(boot_partition, &st))
 			slot_count++;
 	}
-	closedir(dir_bootdev);
+
 	return slot_count;
-error:
-	if (dir_bootdev)
-		closedir(dir_bootdev);
-	return 0;
 }
 
 unsigned get_current_slot()
@@ -589,14 +578,12 @@ int set_active_boot_slot(unsigned slot)
 	//actual names. To do this we append the slot suffix to every member
 	//in the list.
 	for (i = 0; i < ARRAY_SIZE(ptn_list); i++) {
-		//XBL & XBL_CFG are handled differrently for ufs devices so
-		//ignore them
-		if (is_ufs && (!strncmp(ptn_list[i],
-						PTN_XBL,
-						strlen(PTN_XBL))
-					|| !strncmp(ptn_list[i],
-						PTN_XBL_CFG,
-						strlen(PTN_XBL_CFG))))
+		// Boot-LUN partitions are selected by UFS BOOT_LU_EN below;
+		// they are not A/B entries in one GPT.
+		if (is_ufs && (!strcmp(ptn_list[i], PTN_XBL)
+					|| !strcmp(ptn_list[i], PTN_XBL_CFG)
+					|| !strcmp(ptn_list[i], PTN_MULTIIMGOEM)
+					|| !strcmp(ptn_list[i], PTN_MULTIIMGQTI)))
 				continue;
 		//The partition list will be the list of _a partitions
 		string cur_ptn = ptn_list[i];
